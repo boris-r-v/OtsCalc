@@ -184,7 +184,24 @@ gradlew runMain -PmainClass=CoupledSolverCheckKt
 Для 1 и 2 линий при нулевых взаимных сопротивлениях:
 `max |dU| ≈ 10⁻¹²`, `max |dI| ≈ 10⁻¹²`.
 
-## 7. Ограничения
+## 7. Скорость
+
+Бенчмарк: `gradlew runMain -PmainClass=BenchmarkCoupledVsLegacyKt --offline`.
+Тот же пример с ОП: 441 узел, 4 линии, 21 МПС. Вывод старого алгоритма
+подавлен, чтобы не измерять консольный ввод-вывод.
+
+Два прогона на Windows 10, JVM 25.0.5.1:
+
+| Что | Старый | Новый | Ускорение |
+|---|---:|---:|---:|
+| Инициализация, включая матрицу K МПС | 988–1005 мс | 36.5–37.3 мс | ≈ 27x |
+| Одна мгновенная схема | 92.5–92.7 мс | 1.46–1.72 мс | ≈ 54–63x |
+| 100 схем (инициализация + 100 расчётов) | ≈ 10.2 с | 0.18–0.21 с | ≈ 49–56x |
+
+Кэш нового решателя на этом примере: `уникальных Z 1, уникальных Y 1`,
+то есть на однородном участке матрицы не дублируются по 441 узлу.
+
+## 8. Ограничения
 
 * Матрица `Z` должна быть обратимой. При нулевых собственных сопротивлениях
   или вырожденных исходных данных выбрасывается понятное исключение.
@@ -196,11 +213,12 @@ gradlew runMain -PmainClass=CoupledSolverCheckKt
   ток одной ветви; это отдельный вопрос определения тока, на напряжения он
   не влияет.
 
-## 8. Команды
+## 9. Команды
 
 ```text
 gradlew compileKotlin --offline
 gradlew runMain -PmainClass=ExampleReturnWireKt --offline
 gradlew runMain -PmainClass=T6TestKt --offline
 gradlew runMain -PmainClass=CoupledSolverCheckKt --offline
+gradlew runMain -PmainClass=BenchmarkCoupledVsLegacyKt --offline
 ```
