@@ -29,6 +29,15 @@ class Compute(
     internal val computingSettings: ComputingSettings = ComputingSettings()
     internal val errorsAndMessages: ErrorsAndMessages = ErrorsAndMessages()
 
+    /**
+     * Прямые решатели групп индуктивно связанных линий по сеткам.
+     * Создаются до evalAXFind, так как построение матрицы влияния МПС
+     * уже использует новый решатель.
+     * Матрицы Z и Y и их факторизация считаются один раз на сетку.
+     */
+    private val coupledSolvers: Map<Mesh, CoupledMeshSolver> =
+        meshes.associateWith { CoupledMeshSolver(it, it.tracks, relres) }
+
     private val aXFind: Array<Array<Real>> = evalAXFind()
     private val invaXFind: Array<Array<Complex>> = evalInvaXFind()
     private var knownU: Array<Real> = Array(mpss.size) { 0.R }
@@ -88,6 +97,12 @@ class Compute(
      * @param kclU очень важная переменная для расчета, пока пусть будет задел на будущий рефакторинг
      */
     private fun callTracksUnionMesh(mesh: Mesh, kclU: Real=1.0.R ) {
+        // Прямой решатель связанных линий: I = Z^-1(E - dU/dx), блочная прогонка.
+        // Старый итерационный алгоритм с krlU оставлен как резервный (useCoupledSolver = false).
+        if (computingSettings.useCoupledSolver) {
+            coupledSolvers.getValue(mesh).solveAndAssign(kclU)
+            return
+        }
         //FIX ME - kclU -это костыли лучше в будущем заменить
         var avrAbsU = 0.0              // средне напряжение по всем путям группы на текущей итерации
         var avrAbsUold: Double         // тоже самое на итерации назад
@@ -173,40 +188,37 @@ class Compute(
         computingSettings.relativeConvergence=0.0001
         val out = Array(mpss.size) { Array(mpss.size){0.R} }
         val current = 1000.0.R  // уловный ток МПС для определения коэффициентов влияния
-        var u1: Array<Real>
-        var u2: Array<Real>
-        // массивы напряжений в пути начальной и конечной точки подключения создаваемые током МПС
-        val a1XFind = Array(mpss.size) { Array(mpss.size){0.R} }
-        // временные массивы влияния в МПС в начальной и
-        val a2XFind = Array(mpss.size) { Array(mpss.size){0.R} } // в конечной
         // Перебераем поисковые точки МПС
         mpss.forEachIndexed { i, mps ->
             println()
             println("MPS: 1="+ mps.startTrack.name+", 2="+mps.endTrack.name+", X="+mps.startPoint)
+            // Перед каждым возмущением обнуляем напряжения всех путей.
+            // Тогда для МПС, не попавших в рассчитываемую сетку, U = 0,
+            // и разность напряжений даёт именно изменение от данного тока.
+            for (tr in tracks) {
+                for (k in tr.U.indices) tr.U[k] = 0.0.R
+            }
             mps.startTrack.vectorB[mps.startMeshIdx] = -current // задаём ток в начальной точке подключения в данном пути
             mps.endTrack.vectorB[mps.endMeshIdx] = current // задаём ток в конечной точке подключения в данном пути
             callTracksUnionMesh( mps.startTrack.mesh,0.0.R ) //проводим расчёт в группе путей с начальной точкой подключения МПС
             if (mps.startTrack.mesh != mps.endTrack.mesh ){ //если группа путей для конечной точки подключения МПС не совпдает с группой начальной точки
                 callTracksUnionMesh( mps.endTrack.mesh,0.0.R ) //проводим расчёт в группе путей с конечной точкой  подключения МПС
             }
-            u1 = mps.startTrack.U //снимаем напряжение по сетке в пути для начальной точки подключения МПС
-            u2 = mps.endTrack.U  //снимаем напряжение по сетке в пути для конечной точки подключения МПС
             mps.startTrack.vectorB[mps.startMeshIdx] = 0.R // обнуляем ток в текущей начальной точке подключения
             mps.endTrack.vectorB[mps.endMeshIdx] = 0.R // обнуляем ток в текущей конечной точке подключения
+            val solvedMeshes = setOf(mps.startTrack.mesh, mps.endTrack.mesh)
+            // Коэффициент влияния K[i][j] - это разность напряжений на концах
+            // j-го МПС, вызванная током i-го МПС. Читаем напряжения
+            // непосредственно у путей j-го МПС; если его сетка не участвовала
+            // в данном расчёте, изменение равно нулю.
             mpss.forEachIndexed { j, mps2 ->
-                if (mps.startTrack == mps2.startTrack) { // если номер пути начальной точки МПС в цикле i =  номеру пути начальной точки МПС в цикле j
-                    a1XFind[i][j] = u1[mps2.startMeshIdx] / current // находим коэффициенты влияния для текущей точки
-                }
-                if (mps.endTrack == mps2.startTrack) { // если номер пути конечной точки МПС в цикле i =  номеру пути начальной точки МПС в цикле j
-                    a1XFind[i][j] = u2[mps2.startMeshIdx] / current // находим коэффициенты влияния для текущей точки
-                }
-                if (mps.startTrack == mps2.endTrack) { // если номер пути начальной точки МПС в цикле i =  номеру пути конечной точки МПС в цикле j
-                    a2XFind[i][j] = u1[mps2.endMeshIdx] / current // находим коэффициенты влияния для текущей точки
-                }
-                if (mps.endTrack == mps2.endTrack) { // если номер пути конечной точки МПС в цикле i =  номеру пути конечной точки МПС в цикле j
-                    a2XFind[i][j] = u2[mps2.endMeshIdx] / current // находим коэффициенты влияния для текущей точки
-                }
-                out[i][j] = a1XFind[i][j] - a2XFind[i][j]
+                val uStart = if (mps2.startTrack.mesh in solvedMeshes) {
+                    mps2.startTrack.U[mps2.startMeshIdx]
+                } else 0.0.R
+                val uEnd = if (mps2.endTrack.mesh in solvedMeshes) {
+                    mps2.endTrack.U[mps2.endMeshIdx]
+                } else 0.0.R
+                out[i][j] = (uStart - uEnd) / current
             }
             //обнуляем массивы напряжений в группе путей началльной точки подключения МПС
             zerosUinMesh(mps.startTrack.mesh)
@@ -495,9 +507,13 @@ class Compute(
         }
         //потенциал и токи в рельсах в рельсах для всех групп путей с общими сетками
         meshes.forEach { callTracksUnionMesh( it ) }
-         //расчёт токов в земле в узлах сетки для каждого пути
-        for (tr in tracks) {
-            evalIgndTrack(tr) // ток в земле
+        // В новом решателе токи в землю рассчитываются вместе с токами линий.
+        // Для старого алгоритма оставлен отдельный проход.
+        if (!computingSettings.useCoupledSolver) {
+            //расчёт токов в земле в узлах сетки для каждого пути
+            for (tr in tracks) {
+                evalIgndTrack(tr) // ток в земле
+            }
         }
     }
 
@@ -808,6 +824,22 @@ class Compute(
         return out
     }
 */
+
+    /**
+     * Переключить решатель связанных линий.
+     * true  - прямой блочный решатель через Z^-1 (по умолчанию);
+     * false - старый итерационный алгоритм с krlU (оставлен для сравнения).
+     */
+    fun setCoupledSolverEnabled(enabled: Boolean) {
+        computingSettings.useCoupledSolver = enabled
+    }
+
+    /**
+     * Диагностическая информация о кэшах матриц Z и Y по сеткам.
+     * Показывает, сколько уникальных матриц реально хранится.
+     */
+    fun coupledSolverInfo(): String =
+        coupledSolvers.values.joinToString("\n") { it.cacheInfo() }
 }
 
 
