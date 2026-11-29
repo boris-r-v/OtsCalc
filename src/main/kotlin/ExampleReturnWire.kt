@@ -15,7 +15,17 @@ import ots.statistic.MoveImitator
  * Как и рельсы пути ОП реализуется классом Track. Рельсы и ОП одного пути обязательно должны иметь общую сетку
  *
  */
-fun main() {
+
+/**
+ * Собирает расчётный пример двухпутного участка 25 кВ с ОП.
+ *
+ * Вынесено из main, чтобы этим же примером можно было пользоваться
+ * в бенчмарке и в проверках, не дублируя исходные данные.
+ *
+ * @param useCoupledSolver true - новый прямой решатель через Z^-1,
+ * false - старый итерационный алгоритм с krlU.
+ */
+fun buildReturnWireCase(useCoupledSolver: Boolean = true): Compute {
 
     /*
     Пример расчета одной мгновенной схемы
@@ -142,25 +152,33 @@ fun main() {
      *      Наведенные в рельсах напряжения от контактной подвески
      * -  задают одну мгновенную схему которую можно рассчитать запустив calcOts()
      */
-    println(" --------------Инициализация ОТС. Расчет влиян МПС--------------------------")
     val calc = Compute (
         arrayOf(trackRR1,trackRR2,trackOP1,trackOP2),    /*массив путей*/
         mps,                                             /*массив междупутных соедитнителей*/
         arrayOf(mesh0),                                 /*массив сеток*/
         relativeResist,                                 /*массив межупутных сопротивдления*/
     )
+    calc.setCoupledSolverEnabled(useCoupledSolver)
+    return calc
+}
 
+fun main() {
+    println(" --------------Инициализация ОТС. Расчет влиян МПС--------------------------")
+    val calc = buildReturnWireCase(useCoupledSolver = true)
     println(" ---------------------------Расчет мгновенной схемы---------------------------------------")
     println(" ")
     println(" ")
-    //calc.computingSettings.isDirectSolver=false  // итерационный решатель для проверки
     calc.calcOts()  // расчет мгновенной схемы
+
+    val mesh0 = calc.tracks[0].mesh
+    val trackRR1 = calc.tracks[0]
+    val trackRR2 = calc.tracks[1]
+    val trackOP1 = calc.tracks[2]
+    val trackOP2 = calc.tracks[3]
+
     //вывод на экран модулей напряжений и токов каждого track по сетке
-mesh0.X.forEachIndexed{i,value ->
-    println(trackRR1.U[i].mod.toString()+", "+trackRR1.I[i].mod.toString()+", "+trackRR2.U[i].mod.toString()+", "+trackRR2.I[i].mod.toString()+", "
-    +trackOP1.U[i].mod.toString()+", "+trackOP1.I[i].mod.toString()+", "+trackOP2.U[i].mod.toString()+", "+trackOP2.I[i].mod.toString())
-}
-/*println((calc.getMpsI()[0]*mps[0].resValue).toString())
-println((trackRR1.U[mps[0].startMeshIdx]-trackRR2.U[mps[0].startMeshIdx]).toString())
-*/
+    mesh0.X.forEachIndexed{i,value ->
+        println(trackRR1.U[i].mod.toString()+", "+trackRR1.I[i].mod.toString()+", "+trackRR2.U[i].mod.toString()+", "+trackRR2.I[i].mod.toString()+", "
+        +trackOP1.U[i].mod.toString()+", "+trackOP1.I[i].mod.toString()+", "+trackOP2.U[i].mod.toString()+", "+trackOP2.I[i].mod.toString())
+    }
 }
