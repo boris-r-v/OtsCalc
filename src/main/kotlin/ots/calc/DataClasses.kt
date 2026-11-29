@@ -15,7 +15,7 @@ data class Mps( val startTrack: Track,
                 val endTrack: Track,
                 val startPoint: Double,
                 val endPoint: Double,
-                val resValue: Real,
+                val resValue: Real
 ){
     val startMeshIdx = startTrack.mesh.findNearIndexOverMesh(startPoint)
     val endMeshIdx = endTrack.mesh.findNearIndexOverMesh(endPoint)
@@ -36,7 +36,7 @@ data class Mps( val startTrack: Track,
  * @param value значение величины в данной координате
  */
 data class PV(var point: Double,
-              val value: Real,
+              val value: Real
 )
 
 /**
@@ -53,7 +53,7 @@ data class VerifyData( // инициализатор по умолчанию - �
     var solverError: Boolean = false,
     var calcCompleted: Boolean = false, //data_error - ошибка в данных (к примеру, неправильная длина массива), solver_error - шибка решателя (к примеру, не достигнута сходимость, исчерпано число итераций), calc_completed  - признак что расчёт выполнен хотя бы раз
     var messegDataError: String = "",
-    var messegSolverError: String = "Расчёт не выполнен", // текстовое сообщение об этих ошибках
+    var messegSolverError: String = "Расчёт не выполнен" // текстовое сообщение об этих ошибках
     )    // геттеры для всех свойств
 
 /**
@@ -68,7 +68,7 @@ data class ComputingSettings(
     var relativeConvergence: Double = 0.001,     //предел относительная сходимость среднего нааряжения на текущей и предудущей итерации в расчете наведенных междупутных напряжений, исп в callTracksUnionMesh
     var initCoefrlU: Real = 0.049.R,            // Начальное значение коэффициента k_rlU для наведенного напряжения с track. Этот параметр меняется с текущего до 1.0
     var stepCoefrlU: Real = 0.05.R,            // шаг возрастания коэффициента k_rlU для наведенного напряжения с track
-    var currentStateSolver: DoubleArray = doubleArrayOf(0.0, 0.0, 0.0), // текущее состояние решателя содержит массив из трёх чисел полученных в конце последнего расчёта: 1 - количество итераций, 2- средняя невязка по напряжению, 3 - коэффициент демпфирования
+    var currentStateSolver: DoubleArray = doubleArrayOf(0.0, 0.0, 0.0) // текущее состояние решателя содержит массив из трёх чисел полученных в конце последнего расчёта: 1 - количество итераций, 2- средняя невязка по напряжению, 3 - коэффициент демпфирования
     )
 
 /**
@@ -79,7 +79,7 @@ data class ErrorsAndMessages ( // инициализатор по умолчан
     var solverError: Boolean = false,
     var calcCompleted: Boolean = false, //data_error - ошибка в данных (к примеру, неправильная длина массива), solver_error - шибка решателя (к примеру, не достигнута сходимость, исчерпано число итераций), calc_completed  - признак что расчёт выполнен хотя бы раз
     var messegDataError: String = "",
-    var messegSolverError: String = "Расчёт не выполнен", // текстовое сообщение об этих ошибках
+    var messegSolverError: String = "Расчёт не выполнен" // текстовое сообщение об этих ошибках
 )
     fun ErrorsAndMessages.resetDataError() {
         dataError = false
@@ -107,7 +107,7 @@ fun MRRKey.swap(): MRRKey {return MRRKey( b, a )}
  * @property data ассоциативный массив взатиных сопротивлений распределенный по узлам сетки
  */
 class MeshRelativeResist(
-    iMap: MutableMap<MRRKey, Array<PV>>,
+    iMap: MutableMap<MRRKey, Array<PV>>
 )
 {
     internal val mesh: Mesh = iMap.keys.first().a.mesh

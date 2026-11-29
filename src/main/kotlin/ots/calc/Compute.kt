@@ -23,7 +23,7 @@ class Compute(
     internal val tracks: Array<Track>,
     private val mpss: Array<Mps>,
     private val meshes: Array<Mesh>,
-    private val relres: RelativeResist,
+    private val relres: RelativeResist
     )
 {
     internal val computingSettings: ComputingSettings = ComputingSettings()

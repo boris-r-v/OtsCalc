@@ -25,5 +25,15 @@ bin/
 ### VS Code ###
 .vscode/
 
+### Gradle ###
+.gradle/
+build/
+
 ### Mac OS ###
 .DS_Store
+
+### Project data (not for VCS) ###
+Материалы/
+file*.csv
+.kotlin/
+.idea/workspace.xml
