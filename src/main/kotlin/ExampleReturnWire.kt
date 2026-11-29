@@ -157,8 +157,8 @@ fun buildReturnWireCase(useCoupledSolver: Boolean = true): Compute {
         mps,                                             /*массив междупутных соедитнителей*/
         arrayOf(mesh0),                                 /*массив сеток*/
         relativeResist,                                 /*массив межупутных сопротивдления*/
+        useCoupledSolver = useCoupledSolver
     )
-    calc.setCoupledSolverEnabled(useCoupledSolver)
     return calc
 }
 

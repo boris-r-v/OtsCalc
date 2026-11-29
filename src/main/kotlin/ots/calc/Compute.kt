@@ -12,6 +12,8 @@ import kotlin.math.max
  * @param mpss - массив междупутных соединиелей
  * @param meshes - массив сеток
  * @param relres - ассоциативный массив взаимных сопротивлений путей принядлежащих одной сетке
+ * @param useCoupledSolver - true: прямой решатель связанных линий через Z^-1 (по умолчанию),
+ * false: старый итерационный алгоритм с krlU
  * @property mpsI - массив токов междупутных соединителей МПС и токов отходящих ветвей в местах соединения с главными путями
  * @property aXFind - матрица коэффициентов влияния тока во всех МПС на напряжения во всех МПС Ом. По главной диагонали сами на себя
  * @property invaXFind - обратная матрица (к aXFind) коэффициентов влияния тока во всех МПС на напряжения во всех МПС, См.
@@ -23,20 +25,23 @@ class Compute(
     internal val tracks: Array<Track>,
     private val mpss: Array<Mps>,
     private val meshes: Array<Mesh>,
-    private val relres: RelativeResist
+    private val relres: RelativeResist,
+    useCoupledSolver: Boolean = true
     )
 {
-    internal val computingSettings: ComputingSettings = ComputingSettings()
+    internal val computingSettings: ComputingSettings =
+        ComputingSettings(useCoupledSolver = useCoupledSolver)
     internal val errorsAndMessages: ErrorsAndMessages = ErrorsAndMessages()
 
     /**
      * Прямые решатели групп индуктивно связанных линий по сеткам.
-     * Создаются до evalAXFind, так как построение матрицы влияния МПС
-     * уже использует новый решатель.
+     * Ленивые: при useCoupledSolver = false старый алгоритм не должен
+     * оплачивать построение матриц Z/Y и факторизацию.
      * Матрицы Z и Y и их факторизация считаются один раз на сетку.
      */
-    private val coupledSolvers: Map<Mesh, CoupledMeshSolver> =
+    private val coupledSolvers: Map<Mesh, CoupledMeshSolver> by lazy {
         meshes.associateWith { CoupledMeshSolver(it, it.tracks, relres) }
+    }
 
     private val aXFind: Array<Array<Real>> = evalAXFind()
     private val invaXFind: Array<Array<Complex>> = evalInvaXFind()

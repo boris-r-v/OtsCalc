@@ -25,8 +25,10 @@ private fun runCase(useCoupled: Boolean, lines: Int): List<CaseResult> {
     val mps = if (lines > 1) {
         arrayOf(Mps(tracks[0], tracks[1], 5.0, 5.0, 0.001.R))
     } else emptyArray()
-    val calc = Compute(tracks.toTypedArray(), mps, arrayOf(mesh), RelativeResist())
-    calc.setCoupledSolverEnabled(useCoupled)
+    val calc = Compute(
+        tracks.toTypedArray(), mps, arrayOf(mesh), RelativeResist(),
+        useCoupledSolver = useCoupled
+    )
     calc.calcOts()
     return tracks.map { CaseResult(it.U.copyOf(), it.I.copyOf()) }
 }
