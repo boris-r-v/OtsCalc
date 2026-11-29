@@ -13,7 +13,7 @@ package ots.calc
  * уникальных матриц. Это и есть требуемое "несколько оригиналов со ссылками".
  */
 internal class MatrixCache {
-    private val index = HashMap<List<Real>, Int>()
+    private val index = HashMap<List<Double>, Int>()
     private val storage = ArrayList<Matrix>()
 
     /** Количество уникальных матриц в хранилище. */
@@ -24,8 +24,14 @@ internal class MatrixCache {
      * если такая матрица ещё не встречалась.
      */
     fun idOf(matrix: Matrix): Int {
-        val key = ArrayList<Real>(matrix.size * matrix.size)
-        for (row in matrix) key.addAll(row.toList())
+        val key = ArrayList<Double>(matrix.size * matrix.size * 2)
+        for (row in matrix) {
+            for (value in row) {
+                // -0.0 и 0.0 должны попадать в один ключ.
+                key.add(if (value.re == 0.0) 0.0 else value.re)
+                key.add(if (value.im == 0.0) 0.0 else value.im)
+            }
+        }
         return index.getOrPut(key) {
             storage.add(matrix)
             storage.size - 1
