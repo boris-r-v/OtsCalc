@@ -130,6 +130,24 @@ class DtHeatingTest {
     }
 
     @Test
+    fun `разбиение интервала не меняет результат`() {
+        val one = Collector()
+        model().calc(DT_current(1000.0, 100), one)
+
+        val ten = Collector()
+        model().calc(List(10) { DT_current(1000.0, 10) }, ten)
+
+        val a = one.records.last().temp
+        val b = ten.records.last().temp
+        assertFinite(a)
+        assertFinite(b)
+        assertTrue(abs(a.coil - b.coil) < 0.01, "coil: ${a.coil} vs ${b.coil}")
+        assertTrue(abs(a.oil - b.oil) < 0.01, "oil: ${a.oil} vs ${b.oil}")
+        assertTrue(abs(a.core - b.core) < 0.01, "core: ${a.core} vs ${b.core}")
+        assertTrue(abs(a.body - b.body) < 0.01, "body: ${a.body} vs ${b.body}")
+    }
+
+    @Test
     fun `при постоянном токе нагрев замедляется`() {
         val records = run(model(), DT_current(1000.0, 600), writeEvery = 60)
         assertTrue(records.size >= 3, "мало записей: ${records.size}")
