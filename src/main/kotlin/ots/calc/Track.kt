@@ -78,9 +78,12 @@ class Track(
      * Функция установки массива наведенных напряжений от контакной подвеки на рельсы из исходных данных после расчета матрицы влияний МПС
      */
     fun setClU(){
-        //internal var clU: Array<Real> = if (iclU != null ) mesh.distributeFunctionOverMesh( iclU ) else Array(mesh.size()){0.R}
-        if ( iclU != null ){
-            clU = mesh.distributeFunctionOverMesh( iclU )
+        // Сброс к исходным данным: если iclU не задан, наведённое
+        // напряжение должно обнулиться, а не остаться от setClU(up).
+        clU = if (iclU != null) {
+            mesh.distributeFunctionOverMesh(iclU)
+        } else {
+            Array(mesh.size) { 0.R }
         }
     }
 

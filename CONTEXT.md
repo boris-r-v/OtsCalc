@@ -61,6 +61,11 @@
 путям. Проверка — `SixTrackComsolCheckKt`, CSV — `docs/comsol/six_tr*.csv`.
 Файл `_3` открывается с ошибкой и для сверки не используется.
 
+Проверка геттеров/сеттеров: `GettersSettersCheckKt` (12 проверок).
+Исправлено: `setIPoiskNoCall` оставлял нагрузки/токи МПС в `vectorB`
+и ломал следующий `calcOts`, а также не выставлял `calcCompleted`
+для `getPOts()`; `Track.setClU()` не обнулял `clU` при `iclU = null`.
+
 ## Проверка
 
 ### С ОП

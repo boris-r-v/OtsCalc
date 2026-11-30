@@ -24,6 +24,7 @@ Comments, KDoc, and user-facing messages are Russian; keep them Russian.
   - `CoupledSolverCheckKt` — fastest solver regression (new vs legacy at zero mutual resistance, expects ~1e-12).
   - `ComsolCheckKt` — comparison against COMSOL 5.6, with/without return wire; reads `docs/comsol/*.csv`.
   - `SixTrackComsolCheckKt` — 6-track 25 kV COMSOL comparison; reads `docs/comsol/six_tr*.csv`.
+  - `GettersSettersCheckKt` — getters/setters, `setIPoiskNoCall`, `setClU`, `eps`, history, and solver switching.
   - `BenchmarkCoupledVsLegacyKt` — old/new solver timing.
   - `ots.heating.ExampleDtHeatModelingKt` — heating example; writes `file11.csv` to the repo root (gitignored).
 - There is no `src/test` and no test framework. `gradlew test` has nothing meaningful; use the `*CheckKt` and example mains above.
@@ -59,3 +60,4 @@ Comments, KDoc, and user-facing messages are Russian; keep them Russian.
 4. `.\gradlew.bat runMain -PmainClass=T6TestKt --offline`
 5. `.\gradlew.bat runMain -PmainClass=ComsolCheckKt --offline`
 6. `.\gradlew.bat runMain -PmainClass=SixTrackComsolCheckKt --offline`
+7. `.\gradlew.bat runMain -PmainClass=GettersSettersCheckKt --offline`

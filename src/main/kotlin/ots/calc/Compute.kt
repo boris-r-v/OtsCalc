@@ -638,6 +638,10 @@ class Compute(
         zerosVectorB() // обнуление вектора правой части всех путей
         evalKnownU() // расчёт от постоянных источников
         evalNodeFromAllI() // расчёт всех узлов с учётом токов МПС
+        // Не оставлять нагрузки и токи МПС в vectorB: иначе следующий
+        // calcOts() добавит их повторно и даст другое решение.
+        zerosVectorB()
+        errorsAndMessages.calcCompleted = true
         return true
     }
 
