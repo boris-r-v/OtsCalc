@@ -37,3 +37,10 @@ build/
 file*.csv
 .kotlin/
 .idea/workspace.xml
+
+### COMSOL work files ###
+tools/comsol/*.class
+tools/comsol/*.csv
+tools/comsol/*.mph
+tools/comsol/variant.txt
+tools/comsol/model.txt

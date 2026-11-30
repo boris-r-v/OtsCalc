@@ -845,6 +845,17 @@ class Compute(
      */
     fun coupledSolverInfo(): String =
         coupledSolvers.values.joinToString("\n") { it.cacheInfo() }
+
+    /**
+     * Токи сегментов после последнего расчёта новым решателем.
+     * Индекс элемента соответствует середине отрезка между узлами i и i+1.
+     */
+    internal fun segmentCurrents(track: Track): Array<Real> {
+        require(computingSettings.useCoupledSolver) {
+            "Токи сегментов доступны только для прямого решателя связанных линий"
+        }
+        return coupledSolvers.getValue(track.mesh).segmentCurrents(track.mesh.tracks.indexOf(track))
+    }
 }
 
 

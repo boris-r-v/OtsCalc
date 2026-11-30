@@ -135,6 +135,10 @@ calc.setCoupledSolverEnabled(false)  // старый итерационный а
 
 ## 6. Проверка
 
+Дополнительное сравнение с COMSOL Multiphysics 5.6 (с ОП, без ОП и при
+`k_vzm = 0.5`), включая синхронизацию исходных данных и команды выгрузки:
+`docs/comsol_validation.md`.
+
 ### С ОП (`ExampleReturnWire`)
 
 Сравнение с листом `k_1 iter` файла

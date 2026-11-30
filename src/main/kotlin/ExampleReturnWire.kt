@@ -2,8 +2,6 @@ import ots.calc.*
 import ots.calc.Mesh
 import ots.calc.Track
 import ots.complex.*
-import ots.statistic.Data
-import ots.statistic.MoveImitator
 
 /**
  * -------!!Пример расчета участка ОТС переменного тока с обратным проводом!!----------
@@ -24,8 +22,16 @@ import ots.statistic.MoveImitator
  *
  * @param useCoupledSolver true - новый прямой решатель через Z^-1,
  * false - старый итерационный алгоритм с krlU.
+ * @param withReturnWire true - учитывать обратные провода (ОП1, ОП2),
+ * false - оставить только рельсы РР1, РР2.
+ * @param mutualScale коэффициент для всех взаимных погонных сопротивлений;
+ * 1.0 - исходные данные COMSOL, 0.5 - ослабленная связь.
  */
-fun buildReturnWireCase(useCoupledSolver: Boolean = true): Compute {
+fun buildReturnWireCase(
+    useCoupledSolver: Boolean = true,
+    withReturnWire: Boolean = true,
+    mutualScale: Double = 1.0
+): Compute {
 
     /*
     Пример расчета одной мгновенной схемы
@@ -78,12 +84,10 @@ fun buildReturnWireCase(useCoupledSolver: Boolean = true): Compute {
      *  Каждому пути указываем его секту, погонное продольное и переходное сопротивление, расположение отсосов(при наличии) ЭПС (при наличии), наведенные напряжения от КС.
      *  Указываем нужно ли рассчитывать сопротивления по границам сетки или они заданы явно, поля iRv0, iRvn
      */
-    val Rv=10000.0.R
     val trackRR1 = Track("RR1", mesh0, r_RR, rp_RR, fot0, eps0, null, null, u0 )      // рельсы гл. путь1
     val trackRR2 = Track("RR2", mesh0, r_RR, rp_RR, emp,  eps1, null, null, u0)      // рельсы гл. путь2
-    val trackOP1 = Track("OP1", mesh0, r_OP, rp_OP, emp, emp, null, null, u0 )      // рельсы гл. путь1
-    val trackOP2 = Track("OP2", mesh0, r_OP, rp_OP, emp,  emp,  null, null, u0)      // рельсы гл. путь2
 
+    val tracks = arrayListOf(trackRR1, trackRR2)
 
     /**
      * Создадим массив междупутных соединителей.
@@ -92,32 +96,12 @@ fun buildReturnWireCase(useCoupledSolver: Boolean = true): Compute {
      * координаты, в которых соединяет track
      * сопротивление соединителя
      */
-    var Rmps_RR=0.9e-3.R
-    var Rmps_OP=1.5e-3.R
-    val mps = arrayOf(
+    val Rmps_RR=0.9e-3.R
+    val Rmps_OP=1.5e-3.R
+    val mps = arrayListOf(
         Mps(trackRR1, trackRR2, 10.0, 10.0, Rmps_RR), /*МПС соединения рельсов гл. путь1 и гл. путь 2*/
         Mps(trackRR1, trackRR2, 30.0, 30.0, Rmps_RR),
-        Mps(trackRR1, trackRR2, 50.0, 50.0, Rmps_RR),
-
-        Mps(trackRR1, trackOP1, 10.0, 10.0, Rmps_OP), /*МПС соединения ОП и рельсов гл. пути1*/
-        Mps(trackRR1, trackOP1, 15.0, 15.0, Rmps_OP),
-        Mps(trackRR1, trackOP1, 20.0, 20.0, Rmps_OP),
-        Mps(trackRR1, trackOP1, 25.0, 25.0, Rmps_OP),
-        Mps(trackRR1, trackOP1, 30.0, 30.0, Rmps_OP),
-        Mps(trackRR1, trackOP1, 35.0, 35.0, Rmps_OP),
-        Mps(trackRR1, trackOP1, 40.0, 40.0, Rmps_OP),
-        Mps(trackRR1, trackOP1, 45.0, 45.0, Rmps_OP),
-        Mps(trackRR1, trackOP1, 50.0, 50.0, Rmps_OP),
-
-        Mps(trackRR2, trackOP2, 10.0, 10.0, Rmps_OP), /*МПС соединения ОП и рельсов гл. пути2*/
-        Mps(trackRR2, trackOP2, 15.0, 15.0, Rmps_OP),
-        Mps(trackRR2, trackOP2, 20.0, 20.0, Rmps_OP),
-        Mps(trackRR2, trackOP2, 25.0, 25.0, Rmps_OP),
-        Mps(trackRR2, trackOP2, 30.0, 30.0, Rmps_OP),
-        Mps(trackRR2, trackOP2, 35.0, 35.0, Rmps_OP),
-        Mps(trackRR2, trackOP2, 40.0, 40.0, Rmps_OP),
-        Mps(trackRR2, trackOP2, 45.0, 45.0, Rmps_OP),
-        Mps(trackRR2, trackOP2, 50.0, 50.0, Rmps_OP),
+        Mps(trackRR1, trackRR2, 50.0, 50.0, Rmps_RR)
     )
 
     /**
@@ -129,20 +113,40 @@ fun buildReturnWireCase(useCoupledSolver: Boolean = true): Compute {
      *    Взаимное сопротивление реализовано через классы RelativeResist и MeshRelativeResist
      */
     /*взаимные сопротивления между разными track*/
-    val k_rel=1.0
-    val relRR_RR=(0.0493.R+0.3066.I)*k_rel      //между рельсами разных путей
-    val relOP_OP=(0.0493.R+0.2466.I)*k_rel     //между ОП разных путей
-    val relRR_OP_same=(0.0493.R+0.2918.I)*k_rel      //между рельсами и ОП одного пути
-    val relRR_OP_differ=(0.0493.R+0.2615.I)*k_rel      //между рельсами и ОП разных путей
+    val relRR_RR=(0.0493.R+0.3066.I)*mutualScale      //между рельсами разных путей
+    val relOP_OP=(0.0493.R+0.2466.I)*mutualScale     //между ОП разных путей
+    val relRR_OP_same=(0.0493.R+0.2918.I)*mutualScale      //между рельсами и ОП одного пути
+    val relRR_OP_differ=(0.0493.R+0.2615.I)*mutualScale      //между рельсами и ОП разных путей
+
     val relativeResist = RelativeResist()   //объект хранит междупутные сопротивления
-    val meshRelativeResist = MeshRelativeResist( mutableMapOf(
-        MRRKey(trackRR1, trackRR2) to arrayOf(PV(8.0, relRR_RR)),   // между рельсами путей 1 и 2
-        MRRKey(trackOP1, trackOP2) to arrayOf(PV(8.0, relOP_OP)), // между ОП путей 1 и 2
-        MRRKey(trackOP1, trackRR1) to arrayOf(PV(8.0, relRR_OP_same)), // между ОП и рельсами путь1
-        MRRKey(trackOP2, trackRR2) to arrayOf(PV(8.0, relRR_OP_same)), // между ОП и рельсами путь2
-        MRRKey(trackOP1, trackRR2) to arrayOf(PV(8.0, relRR_OP_differ)), // между рельсами путь1 и ОП путь2
-        MRRKey(trackOP2, trackRR1) to arrayOf(PV(8.0, relRR_OP_differ))))//он же берется и при сочетании ОП путь2 и Рельсы путь1
-    relativeResist.set(meshRelativeResist)
+    val relMap = mutableMapOf<MRRKey, Array<PV>>(
+        MRRKey(trackRR1, trackRR2) to arrayOf(PV(8.0, relRR_RR))
+    )
+
+    if (withReturnWire) {
+        val trackOP1 = Track("OP1", mesh0, r_OP, rp_OP, emp, emp, null, null, u0 )      // ОП гл. путь1
+        val trackOP2 = Track("OP2", mesh0, r_OP, rp_OP, emp,  emp,  null, null, u0)      // ОП гл. путь2
+        tracks += trackOP1
+        tracks += trackOP2
+
+        var x = 10.0
+        while (x <= 50.0) {
+            mps += Mps(trackRR1, trackOP1, x, x, Rmps_OP)
+            x += 5.0
+        }
+        x = 10.0
+        while (x <= 50.0) {
+            mps += Mps(trackRR2, trackOP2, x, x, Rmps_OP)
+            x += 5.0
+        }
+
+        relMap[MRRKey(trackOP1, trackOP2)] = arrayOf(PV(8.0, relOP_OP))
+        relMap[MRRKey(trackOP1, trackRR1)] = arrayOf(PV(8.0, relRR_OP_same))
+        relMap[MRRKey(trackOP2, trackRR2)] = arrayOf(PV(8.0, relRR_OP_same))
+        relMap[MRRKey(trackOP1, trackRR2)] = arrayOf(PV(8.0, relRR_OP_differ))
+        relMap[MRRKey(trackOP2, trackRR1)] = arrayOf(PV(8.0, relRR_OP_differ))
+    }
+    relativeResist.set(MeshRelativeResist(relMap))
 
     /**
      * Создадим экземпляр расчетного класса для расчета мгновенной схемы
@@ -152,14 +156,13 @@ fun buildReturnWireCase(useCoupledSolver: Boolean = true): Compute {
      *      Наведенные в рельсах напряжения от контактной подвески
      * -  задают одну мгновенную схему которую можно рассчитать запустив calcOts()
      */
-    val calc = Compute (
-        arrayOf(trackRR1,trackRR2,trackOP1,trackOP2),    /*массив путей*/
-        mps,                                             /*массив междупутных соедитнителей*/
-        arrayOf(mesh0),                                 /*массив сеток*/
-        relativeResist,                                 /*массив межупутных сопротивдления*/
+    return Compute (
+        tracks.toTypedArray(),                           /*массив путей*/
+        mps.toTypedArray(),                              /*массив междупутных соедитнителей*/
+        arrayOf(mesh0),                                  /*массив сеток*/
+        relativeResist,                                  /*массив межупутных сопротивдления*/
         useCoupledSolver = useCoupledSolver
     )
-    return calc
 }
 
 fun main() {

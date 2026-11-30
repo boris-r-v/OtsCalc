@@ -56,6 +56,9 @@ internal class CoupledMeshSolver(
     /** Множители блочной прогонки M_i = -Y_left * DpInv_{i-1}. */
     private val mult: Array<Matrix>
 
+    /** Токи сегментов после последнего расчёта, [сегмент][линия]. */
+    private var lastSegI: Array<Array<Real>> = emptyArray()
+
     /** Количество уникальных матриц Z (для диагностики/тестов). */
     val uniqueZCount: Int get() = zCache.size
 
@@ -255,7 +258,15 @@ internal class CoupledMeshSolver(
             }
             tr.Ignd[n - 1] -= u[n - 1][a] / tr.Rvn
         }
+        lastSegI = segI
     }
+
+    /**
+     * Токи сегментов после последнего расчёта. Возвращает массив длины n-1:
+     * ток в середине каждого отрезка между соседними узлами.
+     */
+    fun segmentCurrents(line: Int): Array<Real> =
+        Array(lastSegI.size) { lastSegI[it][line] }
 
     /** Краткая информация о кэше матриц (для диагностики). */
     fun cacheInfo(): String =
