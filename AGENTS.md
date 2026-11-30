@@ -25,7 +25,7 @@ Comments, KDoc, and user-facing messages are Russian; keep them Russian.
   - `ComsolCheckKt` — comparison against COMSOL 5.6, with/without return wire; reads `docs/comsol/*.csv`.
   - `SixTrackComsolCheckKt` — 6-track 25 kV COMSOL comparison; reads `docs/comsol/six_tr*.csv`.
   - `GettersSettersCheckKt` — getters/setters, `setIPoiskNoCall`, `setClU`, `eps`, history, and solver switching.
-  - `HistoryProcessingCheckKt` — multi-snapshot run through `MoveImitator`, `TrackStat`, and `Data`.
+  - `HistoryProcessingCheckKt` — AC movement across the whole ФОТ zone with inverse-distance EPS/ФОТ current split, `MoveImitator`, `TrackStat`, and `Data`; writes `build/ac_movement/*.csv` for the auxiliary Python animation.
   - `BenchmarkCoupledVsLegacyKt` — old/new solver timing.
   - `ots.heating.ExampleDtHeatModelingKt` — heating example; writes `file11.csv` to the repo root (gitignored).
 - There is no `src/test` and no test framework. `gradlew test` has nothing meaningful; use the `*CheckKt` and example mains above.
@@ -39,8 +39,9 @@ Comments, KDoc, and user-facing messages are Russian; keep them Russian.
 - `Mesh` is a shared 1D finite-difference grid. `Track` is one conductor (rails or return wire) attached to exactly one `Mesh`; all tracks on one `Mesh` form the coupled line group. `Mps` connects two tracks (possibly on different meshes). `RelativeResist`/`MeshRelativeResist` supply per-unit mutual impedances.
 - Solver: `CoupledMeshSolver` assembles the block-tridiagonal system via `Z^-1`, caches unique `Z`/`Y` matrices in `MatrixCache`, and is enabled by default. The legacy iterative `krlU` solver is retained behind `calc.setCoupledSolverEnabled(false)` for comparison only. Math, validation numbers, and performance data are in `docs/coupled_solver.md`; `CONTEXT.md` is a previous-session handoff.
 - `ots.complex` is the custom complex library. `Track.kt` defines `typealias Real = Complex`; construct values with `1.R`, `2.5.I`, `complex(re, im)`, optionally `I`.
-- `ots.statistic` consumes `Track.histU/histI`; `ots.heating` is independent; `ArrayProcessingTasks.kt` is a standalone array/RMS experiment.
+- `ots.statistic` consumes `Track.histU/histI`; `ots.heating` is independent; `ArrayProcessingTasks.kt` is a standalone array/RMS experiment. `MoveImitator` moves trains (`move()` without calculation, `tic()` calculates then moves), and `AcFotSplitter` recalculates `Track.fot` currents for the AC inverse-distance split.
 - `tools/comsol/RunOneAc.java` is a COMSOL-only export helper, compiled with `comsolcompile` rather than Gradle; `docs/comsol_validation.md` documents the COMSOL comparison and generated reference CSVs in `docs/comsol/`.
+- `tools/python/animate_ots.py` is an auxiliary (non-Gradle) animation of the AC movement snapshots: current on top, voltage below. See `tools/python/README.md`.
 
 ## Gotchas
 
@@ -48,7 +49,8 @@ Comments, KDoc, and user-facing messages are Russian; keep them Russian.
 - `.java` files under `src/main/kotlin` are legacy and are not compiled by the current Gradle layout. `OTS_DC_HeterogRail_call_kt.kt` is an old DC-only port, not the AC path; work in the Kotlin core.
 - If a mesh has any `MeshRelativeResist` entry, `RelativeResist.get` throws for every track pair not present in it. Define all unordered pairs for tracks on that mesh (see `T6Test.makeMrrPair`), or define none.
 - `MeshRelativeResist` belongs to exactly one mesh (it takes the mesh from the first key). For multiple meshes, create a separate `MeshRelativeResist` and call `RelativeResist.set` once per mesh; combining keys from two meshes silently drops the mutual impedances of the later mesh.
-- Set `r`, `rp`, `Rtch`, `zaz`, and the grid before constructing `Track`; set mutual resistances before constructing `Compute`. The solver caches discretized matrices and will not see later mutations. `clU`, `vectorB`, and `eps` may change between `calcOts()` calls.
+- Set `r`, `rp`, `Rtch`, `zaz`, and the grid before constructing `Track`; set mutual resistances before constructing `Compute`. The solver caches discretized matrices and will not see later mutations. `clU`, `vectorB`, `eps`, and `PV.value` (including `Track.fot` currents) may change between `calcOts()` calls.
+- `AcFotSplitter.update()` replaces all ФОТ currents on each mesh by the inverse-distance split of the EPS currents. Call it after moving trains and immediately before `calcOts()`; it expects at least one ФОТ per mesh to have a meaningful split.
 - `calcOts()` accumulates history every call, so long simulations grow memory (`histU`/`histI`).
 - `Материалы/` and `file*.csv` are gitignored; a clean clone has no external fixtures. Comparisons against COMSOL/Excel are manual.
 - `README.md` is a stub; trust `build.gradle.kts`, `docs/coupled_solver.md`, and code over prose. Do not bump the Kotlin plugin casually: `build.gradle.kts` pins 2.2.20 for the Kotlin Language Server.

@@ -44,3 +44,7 @@ tools/comsol/*.csv
 tools/comsol/*.mph
 tools/comsol/variant.txt
 tools/comsol/model.txt
+
+### Python auxiliary scripts ###
+__pycache__/
+*.pyc
