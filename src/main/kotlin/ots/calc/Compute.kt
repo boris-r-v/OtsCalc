@@ -33,6 +33,13 @@ class Compute(
         ComputingSettings(useCoupledSolver = useCoupledSolver)
     internal val errorsAndMessages: ErrorsAndMessages = ErrorsAndMessages()
 
+    init {
+        // Проверяем топологию до построения матрицы влияния МПС: иначе
+        // несогласованные tracks/meshes/mpss дадут трудноуловимую ошибку
+        // уже внутри решателя.
+        validateTopology()
+    }
+
     /**
      * Прямые решатели групп индуктивно связанных линий по сеткам.
      * Ленивые: при useCoupledSolver = false старый алгоритм не должен
@@ -336,10 +343,16 @@ class Compute(
     }
 
     /**
-     * Метод для расчёта мгновенной схемы ОТС без указания начального значения тока в поисковых точках
-     * После расчета производится копирование текущих значений U, I в узлах сетки в массивы исторических значений
+     * Метод для расчёта мгновенной схемы ОТС без указания начального значения тока в поисковых точках.
+     *
+     * @param recordHistory true - скопировать U/I в Track.histU/histI и
+     * пометить шаг в Track.histOk; false - не накапливать историю (рабочий
+     * режим с потоковой обработкой через ArrayProcessor).
+     *
+     * Даже при recordHistory = false текущие U/I остаются в Track.U/Track.I
+     * и могут быть переданы в ArrayProcessor сразу после расчёта.
      */
-    fun calcOts(): Boolean {
+    fun calcOts(recordHistory: Boolean = true): Boolean {
         var ret: Boolean
         if (computingSettings.isDirectSolver) {  // прямой решатель токов МПС
             ret = calcIPoisk_invMat()
@@ -347,14 +360,23 @@ class Compute(
         else {   // итерационный решатель токов МПС
             ret = calcIPoisk(Array(mpss.size){0.R})
         }
-        tracks.forEach { it.copy2Hist() }
+        if (recordHistory) {
+            // Записываем шаг при любом исходе, чтобы сохранить равномерную
+            // временную сетку. Неудачный шаг помечается в histOk, а в историю
+            // попадают предыдущие значения.
+            tracks.forEach { it.copy2Hist(ret) }
+        }
         return ret
     }
 
     private fun сheckBeforeIPoisk() : Boolean {
         errorsAndMessages.resetSolverError() //обнулим ошибки решателя
         errorsAndMessages.calcCompleted = true
-        verifyData(verifyI = false, verifyXfotMps = false, verifyXeps = true) // проверка исходных данных только координ ЭПС, т.к. остальное проверено при инициализации
+        // Проверяем все исходные данные перед каждой мгновенной схемой:
+        // между расчётами могут измениться не только координаты ЭПС, но и
+        // токи ФОТ/ЭПС. Кроме того, verifyData очищает dataError, поэтому
+        // ошибки, найденные в конструкторе, нельзя просто «потерять».
+        verifyData(verifyI = true, verifyXfotMps = true, verifyXeps = true)
 
         if (errorsAndMessages.dataError) { //проверка если данные корректны
             errorsAndMessages.solverError = true
@@ -665,6 +687,42 @@ class Compute(
         }
         return otsPower
     }
+    /**
+     * Проверяет согласованность путей, сеток и МПС.
+     *
+     * Страховка от типичных ошибок ручной сборки схемы:
+     * путь не входит в переданные сетки, в сетке есть «лишний» путь,
+     * МПС ссылается на путь вне массива tracks, объекты продублированы.
+     * Такие ошибки особенно опасны для МПС, потому что индексы путей
+     * завязаны на порядок в массиве.
+     */
+    private fun validateTopology() {
+        require(tracks.isNotEmpty()) { "Не передан ни один путь" }
+        require(tracks.distinct().size == tracks.size) {
+            "Массив tracks содержит повторяющиеся пути"
+        }
+        require(meshes.distinct().size == meshes.size) {
+            "Массив meshes содержит повторяющиеся сетки"
+        }
+        require(tracks.all { it.mesh in meshes }) {
+            val bad = tracks.filter { it.mesh !in meshes }
+            "Пути ${bad.joinToString { it.name }} ссылаются на сетки, отсутствующие в meshes"
+        }
+        for (mesh in meshes) {
+            require(mesh.tracks.isNotEmpty()) {
+                "Сетка [${mesh.startX}, ${mesh.endX}] не содержит путей"
+            }
+            val extra = mesh.tracks.filter { it !in tracks }
+            require(extra.isEmpty()) {
+                "В сетке [${mesh.startX}, ${mesh.endX}] есть пути, не переданные в tracks: " +
+                    extra.joinToString { it.name }
+            }
+        }
+        require(mpss.all { it.startTrack in tracks && it.endTrack in tracks }) {
+            "МПС ссылается на путь, не переданный в tracks"
+        }
+    }
+
     /**
      * Проверяет исходные данные расчета
      * @param verifyI условие проверки токов

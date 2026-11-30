@@ -59,19 +59,32 @@ class Track(
      */
     internal val histU: Array<ArrayList<Real>> = Array(mesh.size){ arrayListOf() }
     internal val histI: Array<ArrayList<Real>> = Array(mesh.size){ arrayListOf() }
+    /**
+     * Признак успешности каждого шага истории.
+     *
+     * Длина совпадает с числом вызовов [copy2Hist]. Шаг с `false` означает,
+     * что расчёт мгновенной схемы не удался; в histU/histI для него записаны
+     * предыдущие значения, чтобы сохранить равномерную временную сетку.
+     */
+    internal val histOk: ArrayList<Boolean> = arrayListOf()
     init {
         mesh.addTrack(this)
     }
 
     /**
-     * Копирует данные из массивов U,I в массивы исторических значения
+     * Копирует данные из массивов U,I в массивы исторических значения.
+     *
+     * @param ok true - расчёт шага успешен; false - шаг помечается неудачным,
+     * а в историю записываются предыдущие значения (если они есть), чтобы
+     * последующая обработка не теряла привязку к шагу по времени.
      */
-    fun copy2Hist(){
+    fun copy2Hist(ok: Boolean = true){
+        histOk.add(ok)
         U.forEachIndexed { i, value ->
-            histU[i].add( value )
+            histU[i].add( if (ok) value else (histU[i].lastOrNull() ?: value) )
         }
         I.forEachIndexed { i, value ->
-            histI[i].add( value )
+            histI[i].add( if (ok) value else (histI[i].lastOrNull() ?: value) )
         }
     }
     /**

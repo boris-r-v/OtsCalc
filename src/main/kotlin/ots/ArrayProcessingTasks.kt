@@ -3,6 +3,9 @@ import java.util.ArrayDeque
 
 class ArrayProcessor(private val arrayLength: Int, private val config: ProcessingConfig) {
     private var processedCount = 0
+    private var failedCount = 0
+    private var totalSteps = 0
+    private val failedSteps = ArrayList<Int>()
 
     // Накопители для статистик
     private val sum = DoubleArray(arrayLength)
@@ -144,7 +147,11 @@ class ArrayProcessor(private val arrayLength: Int, private val config: Processin
         require(array.size == arrayLength) {
             "Input array size ${array.size} doesn't match expected size $arrayLength"
         }
+        totalSteps++
+        processSuccessful(array)
+    }
 
+    private fun processSuccessful(array: DoubleArray) {
         processedCount++
 
         // Обновляем базовые статистики
@@ -177,6 +184,40 @@ class ArrayProcessor(private val arrayLength: Int, private val config: Processin
         // Обновляем RMS буферы
         maxRmsBuffers.forEach { it.addArray(array) }
     }
+
+    /**
+     * Обработать шаг с явным признаком успешности.
+     *
+     * При [ok] = false шаг не участвует в статистике и RMS, но учитывается
+     * в [getFailedCount], а его номер попадает в [getFailedSteps]. Это аналог
+     * Track.histOk для потоковой обработки без сохранения всех схем.
+     */
+    fun processArray(array: DoubleArray, ok: Boolean) {
+        require(array.size == arrayLength) {
+            "Input array size ${array.size} doesn't match expected size $arrayLength"
+        }
+        totalSteps++
+        if (!ok) {
+            failedCount++
+            failedSteps.add(totalSteps)
+            return
+        }
+        processSuccessful(array)
+    }
+
+    /** Пометить шаг как неудачный, не передавая массив. */
+    fun markFailed() {
+        totalSteps++
+        failedCount++
+        failedSteps.add(totalSteps)
+    }
+
+    fun getFailedCount(): Int = failedCount
+
+    /** Номера неудачных шагов (1-based), чтобы их можно было учесть в отчёте. */
+    fun getFailedSteps(): List<Int> = failedSteps.toList()
+
+    fun getTotalSteps(): Int = totalSteps
 
     fun getResult(): ProcessingResult {
         require(processedCount > 0) { "No arrays processed yet" }
@@ -233,6 +274,9 @@ class ArrayProcessor(private val arrayLength: Int, private val config: Processin
 
     fun reset() {
         processedCount = 0
+        failedCount = 0
+        totalSteps = 0
+        failedSteps.clear()
 
         sum.fill(0.0)
         sumSquares.fill(0.0)

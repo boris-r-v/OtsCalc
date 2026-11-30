@@ -213,11 +213,50 @@ fun main(args: Array<String>) {
     val splitter = AcFotSplitter(calc)
     val imit = MoveImitator(calc, arrayOf(track.eps), D_EPS, wrap = false)
 
+    // Рабочая схема обработки — потоковая, без хранения всех схем.
+    // ArrayProcessor накапливает среднее, СКО, min/max/positive mean и
+    // максимальный RMS по скользящему окну.
+    val uProcessor = ArrayProcessor(
+        track.U.size,
+        ArrayProcessor.ProcessingConfig(
+            calculateMean = true,
+            calculateStdDev = true,
+            calculateMax = true,
+            calculateMin = true,
+            calculatePositiveMean = false,
+            rmsConfigs = listOf(ArrayProcessor.RmsConfig(5))
+        )
+    )
+    val iProcessor = ArrayProcessor(
+        track.I.size,
+        ArrayProcessor.ProcessingConfig(
+            calculateMean = true,
+            calculateMax = true,
+            rmsConfigs = listOf(ArrayProcessor.RmsConfig(5))
+        )
+    )
+    val uRealProcessor = ArrayProcessor(
+        track.U.size,
+        ArrayProcessor.ProcessingConfig(
+            calculateMean = false,
+            calculatePositiveMean = true
+        )
+    )
+    fun feedProcessors() {
+        uProcessor.processArray(DoubleArray(track.U.size) { track.U[it].mod })
+        iProcessor.processArray(DoubleArray(track.I.size) { track.I[it].mod })
+        uRealProcessor.processArray(DoubleArray(track.U.size) { track.U[it].re })
+    }
+
     // Начальная схема: поезд на левой границе, весь ток уходит в первый ФОТ.
     splitter.update()
     assertFotSplit(track)
     quietly { check(calc.calcOts()) { "Начальный расчёт не сошёлся" } }
+    feedProcessors()
 
+    // В рабочем режиме история не хранится: U/I сразу уходят в ArrayProcessor.
+    // Здесь histU/histI оставлены только как независимый оракул для проверки
+    // потоковых результатов; рабочий путь — calcOts(recordHistory = false).
     val writer = SnapshotWriter(outDir)
     try {
         writer.append(0, track)
@@ -234,6 +273,10 @@ fun main(args: Array<String>) {
             check(track.histI[0].size == step + 1) {
                 "histI: ${track.histI[0].size}, ожидалось ${step + 1}"
             }
+            check(track.histOk.size == step + 1 && track.histOk.all { it }) {
+                "histOk: размер ${track.histOk.size}, ожидалось ${step + 1} успешных шагов"
+            }
+            feedProcessors()
             writer.append(step, track)
         }
     } finally {
@@ -243,6 +286,7 @@ fun main(args: Array<String>) {
     val expectedFrames = steps + 1
     check(track.histU[0].size == expectedFrames)
     check(track.histI[0].size == expectedFrames)
+    check(track.histOk.size == expectedFrames && track.histOk.all { it })
     for (node in track.U.indices) {
         assertClose(
             "histU[$node].last",
@@ -283,11 +327,34 @@ fun main(args: Array<String>) {
     val expectedMaxU = uHist.maxOf { it.mod }
     val expectedMinU = uHist.minOf { it.mod }
     val expectedAvrU = uHist.sumOf { it.mod } / uHist.size
-    val expectedPosAvrU = uHist.sumOf { if (it.mod > 0) it.mod else 0.0 } / uHist.size
+    // Положительное напряжение — это среднее по положительным действительным
+    // частям (как ArrayProcessor.calculatePositiveMean), а не по модулям.
+    val positiveU = uHist.map { it.re }.filter { it > 0 }
+    val expectedPosAvrU = if (positiveU.isEmpty()) 0.0 else positiveU.average()
     val expectedSko = sqrt(uHist.sumOf { (expectedAvrU - it.mod).pow(2.0) } / uHist.size)
     val expectedExContact = 100.0 * uHist.count { it.mod > 150.0 } / uHist.size
     val expectedMaxI = iHist.maxOf { it.mod }
     val expectedRmsI = rmsOracle(iHist, 5)
+    val expectedAvrI = iHist.sumOf { it.mod } / iHist.size
+
+    // Потоковая обработка ArrayProcessor должна давать те же результаты,
+    // что и независимый расчёт по сохранённой истории.
+    val uArray = uProcessor.getResult()
+    val iArray = iProcessor.getResult()
+    val uRealArray = uRealProcessor.getResult()
+    check(uProcessor.getProcessedCount() == expectedFrames) {
+        "ArrayProcessor обработал ${uProcessor.getProcessedCount()} схем, ожидалось $expectedFrames"
+    }
+    assertClose("ArrayProcessor mean U", uArray.mean!![node], expectedAvrU)
+    assertClose("ArrayProcessor stdDev U", uArray.stdDev!![node], expectedSko)
+    assertClose("ArrayProcessor max U", uArray.max!![node], expectedMaxU)
+    assertClose("ArrayProcessor min U", uArray.min!![node], expectedMinU)
+    assertClose("ArrayProcessor positiveMean U", uRealArray.positiveMean!![node], expectedPosAvrU)
+    assertClose("ArrayProcessor RMS U", uArray.rmsResults["rms_5"]!![node], rmsOracle(uHist, 5))
+    assertClose("ArrayProcessor mean I", iArray.mean!![node], expectedAvrI)
+    assertClose("ArrayProcessor max I", iArray.max!![node], expectedMaxI)
+    assertClose("ArrayProcessor RMS I", iArray.rmsResults["rms_5"]!![node], expectedRmsI)
+    println("  ArrayProcessor: mean/stdDev/min/max/positiveMean/RMS: OK")
 
     assertClose("maxU[$node]", stat.maxU[node], expectedMaxU)
     assertClose("minU[$node]", stat.minU[node], expectedMinU)
@@ -299,7 +366,7 @@ fun main(args: Array<String>) {
     assertClose("minSU[$node]", stat.minSU[node], expectedAvrU - 1.5 * expectedSko)
     assertClose("maxI[$node]", stat.maxI[node], expectedMaxI)
     assertClose("rmsI[$node]", stat.rmsI[node], expectedRmsI)
-    println("  TrackStat: maxU/minU/avrU/skoU/exContactU/maxI/rmsI: OK")
+    println("  TrackStat: maxU/minU/avrU/posAvrU/skoU/exContactU/maxI/rmsI: OK")
 
     // Data.write2csv должен выдать строку заголовка и по строке на узел.
     val csv = File.createTempFile("ots-history-", ".csv")

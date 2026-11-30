@@ -1,13 +1,17 @@
 package ots.calc
 import ots.complex.*
 /**
- * Класс с описание одного междупутного соединителя
+ * Гальваническая связь (МПС) между двумя узлами длинных линий.
  *
- * @param startTrack Первый путь междупутного соединителя
- * @param endTrack Второй путь междупутного соединителя
+ * Узлы могут принадлежать разным путям (в том числе из разных сеток) или
+ * одному пути в двух разных точках. Соединять один и тот же узел одного
+ * пути нельзя.
+ *
+ * @param startTrack Первый путь (может совпадать с [endTrack])
+ * @param endTrack Второй путь
  * @param startPoint Координата начальной точки подключения, км
- * @param endPoint Координата конечной точки подключенияб км
- * @param resValue Сопротивлнеи соединителя, Ом
+ * @param endPoint Координата конечной точки подключения, км
+ * @param resValue Сопротивление соединителя, Ом
  * @property startMeshIdx Номер узла сетки точки подключения соединителя к первому пути
  * @property endMeshIdx  Номер узла сетки точки подключения соединителя к первому пути
  */
@@ -17,8 +21,28 @@ data class Mps( val startTrack: Track,
                 val endPoint: Double,
                 val resValue: Real
 ){
-    val startMeshIdx = startTrack.mesh.findNearIndexOverMesh(startPoint)
-    val endMeshIdx = endTrack.mesh.findNearIndexOverMesh(endPoint)
+    val startMeshIdx: Int
+    val endMeshIdx: Int
+
+    init {
+        require(startPoint.isFinite() && endPoint.isFinite()) {
+            "Координаты МПС должны быть конечными: start=$startPoint, end=$endPoint"
+        }
+        require(resValue.mod.isFinite()) {
+            "Сопротивление МПС должно быть конечным: $resValue"
+        }
+        startMeshIdx = startTrack.mesh.findNearIndexOverMesh(startPoint)
+        endMeshIdx = endTrack.mesh.findNearIndexOverMesh(endPoint)
+        // МПС может соединять один путь в двух разных точках (минимум
+        // соседние узлы), но не один и тот же узел. Разные пути, в том
+        // числе из разных сеток, соединять можно.
+        if (startTrack === endTrack) {
+            require(startMeshIdx != endMeshIdx) {
+                "МПС не может соединять один и тот же узел пути ${startTrack.name}: " +
+                    "x=$startPoint (узел $startMeshIdx)"
+            }
+        }
+    }
 }
 
 

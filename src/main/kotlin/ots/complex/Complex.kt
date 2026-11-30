@@ -467,8 +467,10 @@ open class DefaultComplex(override val re: Double, override val im: Double = 0.0
     }
 
     override fun hashCode(): Int {
-        var result = re.hashCode()
-        result = 31 * result + im.hashCode()
+        // equals считает 0.0 и -0.0 равными, поэтому hashCode тоже должен
+        // нормализовать отрицательный ноль.
+        var result = (if (re == 0.0) 0.0 else re).hashCode()
+        result = 31 * result + (if (im == 0.0) 0.0 else im).hashCode()
         return result
     }
 

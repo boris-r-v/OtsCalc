@@ -46,24 +46,39 @@ class TrackStat(track: Track, rmsWindow: Int) {
      */
     init {
         //обработка по напряжению
-        track.histU.forEachIndexed { i, arrForOneMeshPoint -> // i- номер узла сетки, arrForOneMeshPoint - массив значений по времени в данном узле сетки
+        track.histU.forEachIndexed { i, fullSeries -> // i- номер узла сетки, fullSeries - значения по времени в данном узле
+            // Неудачные шаги помечены в histOk. Их значения (обычно
+            // предыдущие) не участвуют в статистике, но сама временная
+            // сетка истории остаётся непрерывной.
+            val indices = fullSeries.indices.filter { track.histOk.getOrNull(it) != false }
+            if (indices.isEmpty()) {
+                throw IllegalStateException(
+                    "Нет успешных расчётов для узла $i пути ${track.name}"
+                )
+            }
+            val series = indices.map { fullSeries[it] }
             var sumOfUArray = 0.0  // накапливаемое суммарное напряжение, В
             var sumOfPosUArray = 0.0 // то же самое, только при положительном значении
-            var min = arrForOneMeshPoint[0].mod // минимальное напряжение, В
-            var max = arrForOneMeshPoint[0].mod // максимальное напряжение, В
-            val size = arrForOneMeshPoint.size  // количество точек по времени
+            var countPosU = 0 // число положительных отсчётов
+            var min = series[0].mod // минимальное напряжение, В
+            var max = series[0].mod // максимальное напряжение, В
+            val size = series.size  // количество успешных точек по времени
             var moreThenAllowedU = 0 // количество превышений допустимого напряжения
             //поиск максимума max, минимума min, суммированного напряжения sumOfUArray,
             // суммированного положительного напряжения sumOfPosUArray, количества превышений moreThenAllowedU
-            arrForOneMeshPoint.forEach{ real ->
+            series.forEach{ real ->
                 val mod = real.mod
                 if (mod < min)
                     min = mod
                 if (mod > max)
                     max = mod
                 sumOfUArray += mod
-                if (mod > 0)
-                    sumOfPosUArray += mod
+                // Для коррозионной опасности важно положительное напряжение
+                // (действительная часть), а не модуль: модуль всегда >= 0.
+                if (real.re > 0) {
+                    sumOfPosUArray += real.re
+                    countPosU++
+                }
                 if ( mod.absoluteValue > railMaxAllowedU ){
                     moreThenAllowedU += 1
                 }
@@ -72,12 +87,14 @@ class TrackStat(track: Track, rmsWindow: Int) {
             maxU[i] = max
             minU[i] = min
             avrU[i] = sumOfUArray / size //среднее напряжение
-            posAvrU[i] = sumOfPosUArray / size //среднее положительное напряжение (для электро-коррозии)
+            // Среднее по положительным отсчётам — так же, как
+            // ArrayProcessor.calculatePositiveMean.
+            posAvrU[i] = if (countPosU > 0) sumOfPosUArray / countPosU else 0.0
             exContactU[i] = 100.0 * moreThenAllowedU / size //доля превышения от всего времени в %
             //расчет СКО напряжения и статистического коридора
             val arv = avrU[i]
             var sumOfDiffSq = 0.0
-            arrForOneMeshPoint.forEach { real -> //сумма квадратов
+            series.forEach { real -> //сумма квадратов
                 sumOfDiffSq += (arv - real.mod).pow(2.0)
             }
             skoU[i] = sqrt( sumOfDiffSq / size ) //СКО
@@ -86,16 +103,23 @@ class TrackStat(track: Track, rmsWindow: Int) {
         }
 
         //обработка по току
-        track.histI.forEachIndexed { i, arrForOneMeshPoint ->
+        track.histI.forEachIndexed { i, fullSeries ->
+            val indices = fullSeries.indices.filter { track.histOk.getOrNull(it) != false }
+            if (indices.isEmpty()) {
+                throw IllegalStateException(
+                    "Нет успешных расчётов для узла $i пути ${track.name}"
+                )
+            }
+            val series = indices.map { fullSeries[it] }
             //расчет максимального тока maxI и максимального эффективного тока maxRMS
-            maxI[i] = arrForOneMeshPoint[0].mod.absoluteValue
+            maxI[i] = series[0].mod.absoluteValue
             var rms = 0.0
-            val size = arrForOneMeshPoint.size
+            val size = series.size
             if (rmsWindow >= size)
-                throw Exception("Размер окна расчета RMS меньше количества проведенных расчетов мгновенных схем")
+                throw Exception("Размер окна RMS должен быть меньше количества успешных расчётов (${size})")
             // первые значения в размер окна rmsWindow это начальное maxRMS пока это просто сумма квадратов
             for ( ii in 0 until rmsWindow){
-                val mod = arrForOneMeshPoint[ii].mod
+                val mod = series[ii].mod
                 rms += mod.pow(2.0)
                 if (mod.absoluteValue > maxI[i]){
                     maxI[i] = mod.absoluteValue
@@ -104,8 +128,8 @@ class TrackStat(track: Track, rmsWindow: Int) {
             var maxRMS = rms
             // все следующие значения
             for ( ii in rmsWindow until size){
-                val mod = arrForOneMeshPoint[ii].mod
-                rms = rms - arrForOneMeshPoint[ii - rmsWindow].mod.pow(2.0) + mod.pow(2.0) // плюс текущее значение, минус значение с позицией размера окна назад
+                val mod = series[ii].mod
+                rms = rms - series[ii - rmsWindow].mod.pow(2.0) + mod.pow(2.0) // плюс текущее значение, минус значение с позицией размера окна назад
                 if (rms > maxRMS) {
                     maxRMS = rms
                 }

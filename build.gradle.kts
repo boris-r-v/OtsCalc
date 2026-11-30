@@ -25,6 +25,11 @@ dependencies {
             exclude("annotations-*.jar")
         }
     )
+
+    // JUnit 5. BOM задаёт согласованные версии API, движка и launcher.
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 java {
@@ -60,4 +65,13 @@ tasks.withType<JavaExec>().configureEach {
         "-Dstdout.encoding=UTF-8",
         "-Dstderr.encoding=UTF-8"
     )
+}
+
+// Модульные и интеграционные проверки на JUnit 5.
+tasks.test {
+    useJUnitPlatform()
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
