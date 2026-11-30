@@ -115,7 +115,7 @@ fun main() {
     val epsArray = arrayOf(eps0, eps1, eps2, emp, emp, eps5)
     val imit = MoveImitator (calc, epsArray, dEps )
     for (i in 1..tics) {
-        imit.tic()
+        check(imit.tic()) { "Расчёт мгновенной схемы $i не сошёлся" }
     }
     //обработка результатов расчета ОТС нескольких мгновенных схем
     val dt = Data(  arrayOf(track0,track1,track2,track3,track4,track5) )

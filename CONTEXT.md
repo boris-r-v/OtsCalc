@@ -66,6 +66,12 @@
 и ломал следующий `calcOts`, а также не выставлял `calcCompleted`
 для `getPOts()`; `Track.setClU()` не обнулял `clU` при `iclU = null`.
 
+Проверка временной имитации: `HistoryProcessingCheckKt` — 20 шагов
+`MoveImitator`, 21 запись в `histU/histI`, сверка `TrackStat` с
+независимым расчётом по истории и проверка `Data.write2csv`.
+`MoveImitator.tic()` теперь возвращает `Boolean` и проверяет размер
+массива ЭПС; движение поездов происходит только после успешного расчёта.
+
 ## Проверка
 
 ### С ОП

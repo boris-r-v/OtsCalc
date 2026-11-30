@@ -17,20 +17,33 @@ class MoveImitator(
     private val eps: Array<Array<PV>>,
     private val dEps: Double )
 {
+    init {
+        require(eps.size == cmp.tracks.size) {
+            "Количество массивов ЭПС (${eps.size}) должно совпадать с количеством путей (${cmp.tracks.size})"
+        }
+    }
+
     /**
-     * Проводит один этап моделирования смещая поезда на dEps
-     * проводит расчет при текущем положении поездов
-     * сдвигает все поезда на dEps
-    */
-    internal fun tic() {
-        cmp.calcOts()
-        for (tr in eps) {
-            tr.forEachIndexed { i, train ->
+     * Проводит один этап моделирования:
+     * считает текущую схему, затем сдвигает поезда на dEps.
+     *
+     * @return true, если расчёт текущей схемы выполнен; при false поезда
+     * не сдвигаются, чтобы не продолжать моделирование по неверным данным.
+     */
+    fun tic(): Boolean {
+        if (!cmp.calcOts()) return false
+
+        eps.forEachIndexed { i, trains ->
+            val mesh = cmp.tracks[i].mesh
+            trains.forEach { train ->
                 train.point += dEps
-                if (train.point > cmp.tracks[i].mesh.endX) {
-                    train.point = cmp.tracks[i].mesh.startX
+                if (train.point > mesh.endX) {
+                    train.point = mesh.startX
+                } else if (train.point < mesh.startX) {
+                    train.point = mesh.endX
                 }
             }
         }
+        return true
     }
 }
