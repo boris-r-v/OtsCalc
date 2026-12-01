@@ -15,6 +15,11 @@
 mvn -f <путь-к-ядру>/pom.xml -DskipTests install
 ```
 
+Ядро берётся из ветки `feature/full-impedance-inverse` репозитория
+`asmisloff/rtn` (версия `v1.1.0-SNAPSHOT`). Старая экспериментальная
+версия с пакетом `ots.*` заархивирована тегом `archive/experimental-ots`
+и не является вторым ядром.
+
 Затем:
 
 ```bash
