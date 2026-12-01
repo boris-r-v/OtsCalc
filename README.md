@@ -30,6 +30,8 @@ mvn test
 
 - `src/test/kotlin/.../ComsolReturnWireTest.kt` — сравнение с COMSOL 5.6
   для двухпутного участка 25 кВ с обратными проводами и без них.
+- `src/test/kotlin/.../ComsolSixTrackTest.kt` — сравнение с COMSOL 5.6
+  для 6-путевого варианта 25 кВ на трёх сетках.
 - `src/test/resources/comsol/*.csv` — выгрузки COMSOL.
 
 ## Правило
